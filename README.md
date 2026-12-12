@@ -2,32 +2,28 @@
 
 Compares frame counts of raw clips against their transcodes, matched by filename.
 
-## Requirements
+## Requirements (macOS only)
 - **DaVinci Resolve Studio.** The window uses Resolve's script UI, which current free versions are not expected to support.
 - **Python:** Resolve 21.1 and later includes its own, so there is nothing to install. Older versions need
   64-bit Python 3.7 or later from [python.org](https://www.python.org/downloads/).
-- Tested on macOS with Resolve Studio 21.1. The Windows and Linux installers have not been tried on those systems.
 
 ## Install
 
-**macOS or Linux, one line** (paste into Terminal):
+**One line** (paste into Terminal):
 
 ```bash
-d=$(mktemp -d) && curl -fsSL https://github.com/jamiemetzger600/ResolveFrameCheck/archive/refs/heads/main.tar.gz | tar xz -C "$d" && sh "$d/ResolveFrameCheck-main/install.sh"
+d=$(mktemp -d) && curl -fsSL https://github.com/jamiemetzger600/ResolveFrameCheck/archive/refs/heads/main.tar.gz | tar xz -C "$d" && zsh "$d/ResolveFrameCheck-main/install.sh"
 ```
 
-**From the zip** ([download](https://github.com/jamiemetzger600/ResolveFrameCheck/archive/refs/heads/main.zip)), unzip it first, then:
-- **macOS / Linux:** open Terminal, type `sh ` (with the space), drag `install.sh` onto the window, press Return.
-- **Windows:** double-click `install.bat`. If Windows shows a SmartScreen warning, choose More info, then Run anyway.
+**Or from the zip** ([download](https://github.com/jamiemetzger600/ResolveFrameCheck/archive/refs/heads/main.zip)): unzip it, open Terminal,
+type `zsh ` (with the space), drag `install.sh` onto the window, press Return.
 
 Then restart Resolve, open a project, and choose Workspace > Scripts > Utility > Raw vs Transcode Frame Check.
 Run the installer again to update. The window title shows the installed version.
 
-**Not in the menu?** Restart Resolve fully. If it is still missing, check the edition and Python requirement above.
-
 ## Use
 Bin layout expected: `Day03/{TX, A7-8, A9, A10, Audio}`. Select the Day bin (Cmd-click for several days) and click Frame Check.
-Problems are listed first. Export CSV saves a new dated file to the Desktop (or your home folder if there is no Desktop) each time.
+Problems are listed first. Export CSV saves a new dated file to the Desktop each time.
 "Flag problems Red" sets clip colour on affected clips (modifies the project).
 
 | Status | Meaning |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# Entry point for Workspace > Scripts. Copied into place by install.sh / install.bat.
+# Entry point for Workspace > Scripts. Copied into place by install.sh.
 # Resolve runs scripts via exec(), so __file__ is undefined; use the project path directly.
 import sys
 
