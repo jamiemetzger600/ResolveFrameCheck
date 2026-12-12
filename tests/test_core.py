@@ -94,7 +94,8 @@ def touch(root, *paths):
     for p in paths:
         full = os.path.join(root, p)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        open(full, "w").close()
+        with open(full, "w") as f:
+            f.write("stand-in")  # an empty camera file counts as cut short
 
 
 class CardCheck(unittest.TestCase):
@@ -155,6 +156,46 @@ class CardCheck(unittest.TestCase):
         self.assertEqual(core.count_sequence(self.path("D/X_[00000000-00000001].DNG")), 2)
         self.assertEqual(core.count_sequence(self.path("D/X_00000000.DNG")), 2)
         self.assertIsNone(core.count_sequence(self.path("gone/X_00000000.DNG")))
+
+
+def _fake_mxf(frames):
+    """The smallest file mxf_info understands: header pack, timecode set, footer, partition index."""
+    def item(key, value):
+        return key + bytes([0x83]) + len(value).to_bytes(3, "big") + value
+
+    def pack(kind, footer):
+        value = bytes(24) + footer.to_bytes(8, "big") + bytes(56)
+        return item(core._PARTITION + bytes([kind, 4, 0]), value)
+
+    timecode = item(core._TIMECODE_SET, bytes.fromhex("02020008") + frames.to_bytes(8, "big"))
+    footer = len(pack(2, 0)) + len(timecode)
+    rip = core._RIP + bytes([4]) + (21).to_bytes(4, "big")
+    return pack(2, footer) + timecode + pack(4, footer) + rip
+
+
+class MxfTest(unittest.TestCase):
+    def scan(self, data):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "A001C001.mxf")
+            with open(path, "wb") as f:
+                f.write(data)
+            disk, _, _ = core.scan_media(tmp)
+            results, _ = core.check_files(disk, [core.Clip("A001C001.mxf", path, 36)])
+            return disk[0], results[0]
+
+    def test_frames_read_from_file(self):
+        clip, result = self.scan(_fake_mxf(36))
+        self.assertEqual((clip.frames, result.status, result.delta), (36, core.OK, 0))
+
+    def test_different_frame_count(self):
+        _, result = self.scan(_fake_mxf(30))
+        self.assertEqual((result.status, result.delta), (core.MISMATCH, -6))
+
+    def test_cut_short(self):
+        clip, result = self.scan(_fake_mxf(36)[:120])
+        self.assertIsNone(clip.frames)
+        self.assertEqual(result.status, core.MISMATCH)
+        self.assertIn("cut short", result.warnings[0])
 
 
 if __name__ == "__main__":

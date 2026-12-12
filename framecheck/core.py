@@ -36,6 +36,7 @@ class Clip:
     fps: Optional[float] = None
     start_tc: str = ""
     bin: str = ""
+    incomplete: bool = False  # drive scan only: the file stops before its end
 
 
 @dataclass
@@ -191,12 +192,75 @@ def media_key(path: str) -> Tuple[str, str]:
     return stem, ext
 
 
+_PARTITION = bytes.fromhex("060e2b34020501010d01020101")
+_RIP = bytes.fromhex("060e2b34020501010d01020101110100")
+_TIMECODE_SET = bytes.fromhex("060e2b34025301010d01010101011400")
+
+
+def _klv(data: bytes, pos: int) -> Optional[Tuple[bytes, int, int]]:
+    """(key, value start, value end) of the MXF item at `pos`, or None past the end of `data`."""
+    if pos + 17 > len(data):
+        return None
+    key, length, start = data[pos:pos + 16], data[pos + 16], pos + 17
+    if length & 0x80:
+        size = length & 0x7F
+        length, start = int.from_bytes(data[start:start + size], "big"), start + size
+    return key, start, start + length
+
+
+def mxf_info(path: str) -> Tuple[Optional[int], bool]:
+    """(frames the MXF says it holds, True if the file stops before its end).
+
+    Reads only the start and end of the file, so it is not a checksum.
+    """
+    try:
+        size = os.path.getsize(path)
+        if size == 0:
+            return None, True
+        with open(path, "rb") as f:
+            head = f.read(1 << 20)
+            pack = _klv(head, 0)
+            if not pack or not head.startswith(_PARTITION):
+                return None, False  # not an MXF we understand, so say nothing about it
+            footer = int.from_bytes(head[pack[1] + 24:pack[1] + 32], "big")
+
+            # a finished file ends with an index of its partitions, or at least has its footer
+            f.seek(max(0, size - 4))
+            rip = int.from_bytes(f.read(4), "big")
+            complete = False
+            if 20 <= rip <= size:
+                f.seek(size - rip)
+                complete = f.read(16) == _RIP
+            if not complete and 0 < footer < size:
+                f.seek(footer)
+                complete = f.read(14).startswith(_PARTITION + b"\x04")
+        if not complete:
+            return None, True
+
+        item = pack
+        while item:
+            key, start, end = item
+            if key == _TIMECODE_SET:
+                i = start
+                while i + 4 <= min(end, len(head)):
+                    tag = int.from_bytes(head[i:i + 2], "big")
+                    length = int.from_bytes(head[i + 2:i + 4], "big")
+                    if tag == 0x0202:  # Duration, in frames
+                        frames = int.from_bytes(head[i + 4:i + 4 + length], "big", signed=True)
+                        return (frames if frames > 0 else None), False
+                    i += 4 + length
+            item = _klv(head, end)
+        return None, False
+    except OSError:
+        return None, False
+
+
 def scan_media(folder: str, exts=None, ignore=None) -> Tuple[List[Clip], List[str], List[str]]:
     """(raw clips under `folder`, folders that could not be read, folders skipped on purpose).
 
     Subfolders whose name contains any `ignore` word are skipped.
 
-    An image sequence or spanned R3D is one Clip; frames is only set for sequences.
+    An image sequence or spanned R3D is one Clip; frames is only set for sequences and MXF.
     """
     exts = {e.lower() for e in (exts or DEFAULT_RAW_EXTS)}
     words = [w.lower() for w in (DEFAULT_IGNORE_DIRS if ignore is None else ignore) if w]
@@ -212,8 +276,12 @@ def scan_media(folder: str, exts=None, ignore=None) -> Tuple[List[Clip], List[st
             if not f.startswith(".") and os.path.splitext(f)[1].lower() in exts:
                 groups.setdefault(media_key(f), []).append(f)
         for (_, ext), names in groups.items():
-            clips.append(Clip(names[0], os.path.join(root, names[0]),
-                              len(names) if ext in SEQUENCE_EXTS else None))
+            clip = Clip(names[0], os.path.join(root, names[0]))
+            if ext in SEQUENCE_EXTS:
+                clip.frames = len(names)
+            elif ext == ".mxf":
+                clip.frames, clip.incomplete = mxf_info(clip.path)
+            clips.append(clip)
     return clips, errors, skipped
 
 
@@ -270,8 +338,13 @@ def check_files(disk: List[Clip], clips: List[Clip], exts=None) -> Tuple[List[Re
             res.delta = files[0].frames - found[0].frames
             if res.delta:
                 res.status = MISMATCH
-                res.warnings.append("frame files on drive differ from the clip in the bin")
+                res.warnings.append("frame count on drive differs from the clip in the bin")
         results.append(res)
+    for r in results:
+        if r.disk and r.disk.incomplete:
+            r.warnings.append("file on drive looks cut short, copy it again")
+            if r.status != NOT_IMPORTED:
+                r.status = MISMATCH
     return sort_results(results), ignored
 
 

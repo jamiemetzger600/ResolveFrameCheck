@@ -42,8 +42,11 @@ Separate from Frame Check; no TX bin needed. Select the Day bin (or raw bins), e
 Camera Original folder, and click File Check. It reports raw files missing from the bins and clips missing from the drive.
 Bins named TX or in "Ignore bins named" are left out.
 
-Files are matched by name, so a backup drive works too. It does not verify that file contents are complete; only
-image sequences such as CinemaDNG get their frame files counted against the clip.
+Files are matched by name, so a backup drive works too.
+"Frames on drive" is read from each MXF file (e.g. Sony Venice) or counted from the frame files of a sequence
+such as CinemaDNG, and compared with the clip in the bin. It stays blank for other formats.
+An empty MXF, or one that stops before its end, is reported as MISMATCH. This reads only the start and end of
+each file, so keep using checksum verification for your copies.
 `.mov` and `.mp4` are not looked for unless you add them, and camera formats not in "Raw file types to look for" are not seen.
 Subfolders named in "Skip folders containing" (transcodes and proxies) are not scanned; the summary line lists what was skipped.
 
