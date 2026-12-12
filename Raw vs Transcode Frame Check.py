@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-# Entry point for Workspace > Scripts. Installed as a symlink by install.sh.
+# Entry point for Workspace > Scripts. Copied into place by install.sh / install.bat.
 # Resolve runs scripts via exec(), so __file__ is undefined; use the project path directly.
 import sys
 
-HERE = "__INSTALL_DIR__"  # replaced by install.sh
+HERE = r"__INSTALL_DIR__"  # replaced by the installer
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 

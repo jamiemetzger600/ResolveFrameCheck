@@ -326,7 +326,7 @@ def csv_name(label: str, when=None, kind="framecheck") -> str:
 
 
 def write_file_csv(results: List[Result], path: str) -> None:
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["status", "name", "bin", "bin_file", "bin_frames", "drive_file", "drive_frames", "delta", "warnings"])
         for r in results:
@@ -340,7 +340,7 @@ def write_file_csv(results: List[Result], path: str) -> None:
 
 
 def write_csv(results: List[Result], path: str) -> None:
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["status", "stem", "raw_bin", "raw_file", "raw_frames", "transcode_file",
                     "transcode_frames", "delta", "raw_probe", "transcode_probe", "warnings"])

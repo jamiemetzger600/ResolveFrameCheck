@@ -238,7 +238,10 @@ def run(resolve, fusion, bmd):
         if state["results"]:
             files = state["mode"] == "file"
             name = core.csv_name(state["label"], kind="filecheck" if files else "framecheck")
-            path = os.path.join(os.path.expanduser("~/Desktop"), name)
+            folder = os.path.expanduser("~/Desktop")
+            if not os.path.isdir(folder):  # e.g. Windows with the Desktop moved into OneDrive
+                folder = os.path.expanduser("~")
+            path = os.path.join(folder, name)
             (core.write_file_csv if files else core.write_csv)(state["results"], path)
             itm["Sum"].Text = "Saved " + path
 
