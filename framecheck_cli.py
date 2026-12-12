@@ -46,7 +46,7 @@ def main():
     print(core.summary(res))
     if a.csv:
         core.write_csv(res, a.csv)
-    sys.exit(1 if any(r.status != core.OK for r in res) else 0)
+    sys.exit(1 if any(r.status in core.PROBLEMS for r in res) else 0)
 
 
 if __name__ == "__main__":

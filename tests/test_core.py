@@ -1,5 +1,7 @@
+import datetime
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -59,7 +61,7 @@ class T(unittest.TestCase):
 
     def test_fps_warning(self):
         r = core.compare([C("/r/A1.braw", 10, 24)], [C("/t/A1.mov", 10, 25)])[0]
-        self.assertEqual(r.status, core.OK)
+        self.assertEqual(r.status, core.CHECK)
         self.assertTrue(any("FPS" in w for w in r.warnings))
 
     def test_frames_fallback(self):
@@ -70,6 +72,89 @@ class T(unittest.TestCase):
     def test_unavailable_frames(self):
         r = core.compare([C("/r/A1.braw", None)], [C("/t/A1.mov", 10)])[0]
         self.assertEqual(r.status, core.MISMATCH)
+
+    def test_duplicate_raw_names(self):
+        r = core.compare([C("/a/A1.mxf", 10), C("/b/A1.mxf", 10)], [C("/t/A1.mov", 10)])
+        self.assertEqual([x.status for x in r], [core.AMBIGUOUS, core.AMBIGUOUS])
+
+    def test_start_tc_difference_is_check(self):
+        r = core.compare([C("/r/A1.mxf", 10)], [C("/t/A1.mov", 10, tc="02:00:00:00")])[0]
+        self.assertEqual(r.status, core.CHECK)
+
+    def test_mismatch_outranks_check(self):
+        r = core.compare([C("/r/A1.mxf", 10, 24)], [C("/t/A1.mov", 9, 25)])[0]
+        self.assertEqual(r.status, core.MISMATCH)
+
+    def test_csv_name(self):
+        when = datetime.datetime(2026, 12, 12, 14, 5, 9)
+        self.assertEqual(core.csv_name("Day 02/x", when), "framecheck_Day-02-x_2026-12-12_140509.csv")
+
+
+def touch(root, *paths):
+    for p in paths:
+        full = os.path.join(root, p)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        open(full, "w").close()
+
+
+class CardCheck(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = self._tmp.name
+
+    def path(self, p):
+        return os.path.join(self.root, p)
+
+    def check(self, disk, clips):
+        return sorted((x.status, x.stem) for x in core.check_files(disk, clips)[0])
+
+    def test_two_way_file_check(self):
+        touch(self.root, "A/Clip/A1/A1.mxf", "A/Clip/A2/A2.MXF", "A/Clip/A1/A1.XML", "A/Clip/A1/._A4.mxf",
+              "A/Sub/A1.mp4", "Proxy/A1.mov", "Avid_DNxHD36(OFFLINE)/A1_A01.mxf")
+        disk, errors, skipped = core.scan_media(self.root)
+        self.assertEqual((errors, skipped), ([], ["Avid_DNxHD36(OFFLINE)", "Proxy"]))
+        clips = [C("/elsewhere/A1.mxf", 10), C("/elsewhere/A3.mxf", 10), C("/elsewhere/sound.wav", 10),
+                 core.Clip("timeline")]
+        self.assertEqual(self.check(disk, clips),
+                         [(core.NOT_IMPORTED, "a2.mxf"), (core.NOT_ON_DRIVE, "a3.mxf"), (core.OK, "a1.mxf")])
+        self.assertEqual(core.check_files(disk, clips)[1], 1)
+
+    def test_sequences_and_red_segments_are_one_clip(self):
+        touch(self.root, *["D/X_%08d.DNG" % i for i in range(3)])
+        touch(self.root, "D/Y_00000000.DNG", "R/B1_001.R3D", "R/B1_002.R3D")
+        disk = core.scan_media(self.root)[0]
+        self.assertEqual(sorted((c.name, c.frames or 0) for c in disk),
+                         [("B1_001.R3D", 0), ("X_00000000.DNG", 3), ("Y_00000000.DNG", 1)])
+        clips = [C("/r/X_[00000000-00000002].DNG", 3), C("/r/B1_001.R3D", 10)]
+        self.assertEqual(self.check(disk, clips),
+                         [(core.NOT_IMPORTED, "y.dng"), (core.OK, "b1.r3d"), (core.OK, "x.dng")])
+
+    def test_sequence_frame_difference(self):
+        touch(self.root, "D/X_00000000.DNG", "D/X_00000001.DNG")
+        res = core.check_files(core.scan_media(self.root)[0], [C("/r/X_00000000.DNG", 3)])[0]
+        self.assertEqual([(x.status, x.delta) for x in res], [(core.MISMATCH, -1)])
+
+    def test_duplicate_names(self):
+        touch(self.root, "one/A1.mxf", "two/A1.mxf")
+        disk = core.scan_media(self.root)[0]
+        self.assertEqual(self.check(disk, [C("/r/A1.mxf", 1)]), [(core.AMBIGUOUS, "a1.mxf")])
+        self.assertEqual(self.check(disk, [C("/r/A1.mxf", 1), C("/s/A1.mxf", 1)]), [(core.CHECK, "a1.mxf")])
+
+    def test_bins_under_skips_tx_and_audio(self):
+        paths = ["M", "M/Day02", "M/Day02/TX", "M/Day02/TX/sub", "M/Day02/Audio", "M/Day02/A", "M/Day02/A/x", "M/Day03"]
+        self.assertEqual(core.bins_under(paths, ["M/Day02"], ["tx", "audio"]), ["M/Day02", "M/Day02/A", "M/Day02/A/x"])
+        self.assertEqual(core.bins_under(paths, ["M/Day02/TX"], ["tx"]), [])
+
+    def test_missing_folder_is_reported(self):
+        disk, errors, _ = core.scan_media(self.path("nope"))
+        self.assertEqual((disk, errors), ([], [self.path("nope")]))
+
+    def test_deep_check_counts_dng_files(self):
+        touch(self.root, "D/X_00000000.DNG", "D/X_00000001.DNG", "D/Z_00000000.DNG")
+        self.assertEqual(core.count_sequence(self.path("D/X_[00000000-00000001].DNG")), 2)
+        self.assertEqual(core.count_sequence(self.path("D/X_00000000.DNG")), 2)
+        self.assertIsNone(core.count_sequence(self.path("gone/X_00000000.DNG")))
 
 
 if __name__ == "__main__":
