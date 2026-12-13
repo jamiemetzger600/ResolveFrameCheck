@@ -23,6 +23,8 @@ Run the installer again to update. The window title shows the installed version.
 
 ## Use
 Bin layout expected: `Day03/{TX, A7-8, A9, A10, Audio}`. Select the Day bin (Cmd-click for several days) and click Frame Check.
+The line above the table gives the total frames of all transcodes and all RAW clips, for comparing with your
+offload report (e.g. Silverstack); the CSV ends with a TOTAL row.
 Problems are listed first. Export CSV saves a new dated file to the Desktop each time.
 "Flag problems Red" sets clip colour on affected clips (modifies the project).
 

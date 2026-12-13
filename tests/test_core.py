@@ -173,6 +173,25 @@ def _fake_mxf(frames):
     return pack(2, footer) + timecode + pack(4, footer) + rip
 
 
+class TotalsTest(unittest.TestCase):
+    def test_totals(self):
+        clips = [core.Clip("a", "/a.mxf", 100), core.Clip("b", "/b.mxf", 36), core.Clip("Timeline 1", "", 500)]
+        self.assertEqual(core.total_frames(clips), (136, 0))
+        unknown = clips + [core.Clip("c", "/c.mxf")]
+        self.assertEqual(core.totals_text(("Transcode", clips), ("RAW", unknown)),
+                         "Total frames: Transcode 136, RAW 136 (1 clips not counted)")
+
+    def test_csv_total_row(self):
+        raws = [core.Clip("A.mxf", "/r/A.mxf", 100)]
+        tcs = [core.Clip("A.mov", "/t/A.mov", 98)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "r.csv")
+            core.write_csv(core.compare(raws, tcs), path, (raws, tcs))
+            with open(path) as f:
+                last = f.read().splitlines()[-1].split(",")
+        self.assertEqual((last[0], last[4], last[6], last[7]), ("TOTAL", "100", "98", "-2"))
+
+
 class MxfTest(unittest.TestCase):
     def scan(self, data):
         with tempfile.TemporaryDirectory() as tmp:

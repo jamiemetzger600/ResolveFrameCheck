@@ -391,6 +391,25 @@ def summary(results: List[Result]) -> str:
     return " / ".join("%d %s" % (counts[s], s) for s in order if s in counts) or "no clips"
 
 
+def total_frames(clips: List[Clip]) -> Tuple[int, int]:
+    """(frames in all these clips, number of clips with no frame count). Timelines are left out."""
+    frames = [c.frames for c in clips if c.path]
+    return sum(f for f in frames if f is not None), sum(1 for f in frames if f is None)
+
+
+def _not_counted(n: int) -> str:
+    return "%d clips not counted" % n if n else ""
+
+
+def totals_text(*groups: Tuple[str, List[Clip]]) -> str:
+    """'Total frames: Transcode 85496, RAW 85496' from (label, clips) pairs."""
+    parts = []
+    for label, clips in groups:
+        total, unknown = total_frames(clips)
+        parts.append("%s %d" % (label, total) + (" (%s)" % _not_counted(unknown) if unknown else ""))
+    return "Total frames: " + ", ".join(parts)
+
+
 def csv_name(label: str, when=None, kind="framecheck") -> str:
     """framecheck_<day>_<date>_<time>.csv, so earlier reports are never overwritten."""
     label = re.sub(r"[^A-Za-z0-9+-]+", "-", label).strip("-") or "report"
@@ -398,7 +417,8 @@ def csv_name(label: str, when=None, kind="framecheck") -> str:
     return "%s_%s_%s.csv" % (kind, label, when.strftime("%Y-%m-%d_%H%M%S"))
 
 
-def write_file_csv(results: List[Result], path: str) -> None:
+def write_file_csv(results: List[Result], path: str, totals=None) -> None:
+    """`totals` is (raw clips in bins, clips on drive)."""
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["status", "name", "bin", "bin_file", "bin_frames", "drive_file", "drive_frames", "delta", "warnings"])
@@ -410,9 +430,14 @@ def write_file_csv(results: List[Result], path: str) -> None:
                 "" if r.delta is None else r.delta,
                 "; ".join(r.warnings),
             ])
+        if totals:
+            (a, skip_a), (b, skip_b) = (total_frames(t) for t in totals)
+            w.writerow(["TOTAL", "", "", "", a, "", b, "" if skip_a or skip_b else b - a,
+                        _not_counted(skip_a + skip_b)])
 
 
-def write_csv(results: List[Result], path: str) -> None:
+def write_csv(results: List[Result], path: str, totals=None) -> None:
+    """`totals` is (raw clips, transcode clips)."""
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["status", "stem", "raw_bin", "raw_file", "raw_frames", "transcode_file",
@@ -427,3 +452,7 @@ def write_csv(results: List[Result], path: str) -> None:
                 "" if r.transcode_probe is None else r.transcode_probe,
                 "; ".join(r.warnings),
             ])
+        if totals:
+            (a, skip_a), (b, skip_b) = (total_frames(t) for t in totals)
+            w.writerow(["TOTAL", "", "", "", a, "", b, "" if skip_a or skip_b else b - a, "", "",
+                        _not_counted(skip_a + skip_b)])

@@ -125,7 +125,7 @@ def run(resolve, fusion, bmd):
 
     def clear():
         """Drop the previous run so a failed one can't be exported or flagged as current."""
-        state["results"], state["folders"] = [], []
+        state["results"], state["folders"], state["totals"] = [], [], None
         itm["Out"].Clear()
 
     def show(res, cols):
@@ -173,7 +173,10 @@ def run(resolve, fusion, bmd):
         state["mode"] = "file"
         state["label"] = "+".join(s.rsplit("/", 1)[-1] for s in sel)
         show(res, file_cols)
-        note = "%s   |   %d raw clips on drive" % (core.summary(res), len(disk))
+        raw_clips = [c for c in clips if c.path and core.media_key(c.path)[1] in opts["raw_exts"]]
+        state["totals"] = (raw_clips, disk)
+        note = "%s   |   %s   |   %d raw clips on drive" % (
+            core.totals_text(("in bins", raw_clips), ("on drive", disk)), core.summary(res), len(disk))
         if ignored:
             note += "   |   %d other bin clips ignored" % ignored
         if skipped:
@@ -217,13 +220,15 @@ def run(resolve, fusion, bmd):
         if not groups or not any(g[0] for g in groups):
             itm["Sum"].Text = "Select a Day bin (containing a '%s' bin)" % tx_name
             return
-        res, flag_folders = [], []
+        res, flag_folders, all_raws, all_tcs = [], [], [], []
         for raw_sel, tc_name in groups:
             raws = []
             for n in raw_sel:
                 raws += resolve_io.clips_in(folders[n], n, sub)
             tcs = resolve_io.clips_in(folders[tc_name], tc_name, sub)
             res += core.compare(raws, tcs, suffixes)
+            all_raws += raws
+            all_tcs += tcs
             flag_folders += [folders[n] for n in raw_sel] + [folders[tc_name]]
         res = core.sort_results(res)
         if itm["Deep"].Checked:
@@ -233,14 +238,16 @@ def run(resolve, fusion, bmd):
         state["mode"] = "frame"
         state["label"] = "+".join(os.path.basename(t.rsplit("/", 1)[0]) for _, t in groups)
         show(res, frame_cols)
-        itm["Sum"].Text = core.summary(res)
+        state["totals"] = (all_raws, all_tcs)
+        itm["Sum"].Text = "%s   |   %s" % (
+            core.totals_text(("Transcode", all_tcs), ("RAW", all_raws)), core.summary(res))
 
     def on_csv(ev):
         if state["results"]:
             files = state["mode"] == "file"
             name = core.csv_name(state["label"], kind="filecheck" if files else "framecheck")
             path = os.path.join(os.path.expanduser("~/Desktop"), name)
-            (core.write_file_csv if files else core.write_csv)(state["results"], path)
+            (core.write_file_csv if files else core.write_csv)(state["results"], path, state["totals"])
             itm["Sum"].Text = "Saved " + path
 
     def on_flag(ev):

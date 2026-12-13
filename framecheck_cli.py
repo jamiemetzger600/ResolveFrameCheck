@@ -44,8 +44,9 @@ def main():
                 r.status, r.stem, r.raw.frames if r.raw else "-", r.transcode.frames if r.transcode else "-",
                 r.delta, "; ".join(r.warnings)))
     print(core.summary(res))
+    print(core.totals_text(("Transcode", tcs), ("RAW", raws)))
     if a.csv:
-        core.write_csv(res, a.csv)
+        core.write_csv(res, a.csv, (raws, tcs))
     sys.exit(1 if any(r.status in core.PROBLEMS for r in res) else 0)
 
 
