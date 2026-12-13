@@ -39,7 +39,7 @@ Problems are listed first. Export CSV saves a new dated file to the Desktop each
 
 ## File Check (drive vs bins)
 Separate from Frame Check; no TX bin needed. Select the Day bin (or raw bins), enter or browse to that day's
-Camera Original folder, and click File Check. It reports raw files missing from the bins and clips missing from the drive.
+Camera Original folder, and click File Check. The folder is remembered until you change it. It reports raw files missing from the bins and clips missing from the drive.
 Bins named TX or in "Ignore bins named" are left out.
 
 Files are matched by name, so a backup drive works too.

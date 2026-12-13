@@ -51,7 +51,7 @@ def run(resolve, fusion, bmd):
                 ui.Label({"Text": "Ignore transcode suffixes (comma separated)", "Weight": 0}),
                 ui.LineEdit({"ID": "Suffixes", "Text": ",".join(cfg.get("suffixes", core.DEFAULT_SUFFIXES)), "Weight": 0}),
                 ui.Label({"Text": "Camera Original folder on the drive (File Check only)", "Weight": 0}),
-                ui.HGroup({"Weight": 0}, [ui.LineEdit({"ID": "CardDir", "Text": "", "Weight": 1}),
+                ui.HGroup({"Weight": 0}, [ui.LineEdit({"ID": "CardDir", "Text": cfg.get("card_dir", ""), "Weight": 1}),
                                           ui.Button({"ID": "Browse", "Text": "Browse", "Weight": 0})]),
                 ui.Label({"Text": "Raw file types to look for", "Weight": 0}),
                 ui.LineEdit({"ID": "RawExts", "Text": ",".join(cfg.get("raw_exts", core.DEFAULT_RAW_EXTS)), "Weight": 0}),
@@ -118,6 +118,7 @@ def run(resolve, fusion, bmd):
             "deep": itm["Deep"].Checked,
             "raw_exts": ["." + x.strip().lstrip(".").lower() for x in itm["RawExts"].Text.split(",") if x.strip(" .")],
             "skip_dirs": [x.strip() for x in itm["SkipDirs"].Text.split(",") if x.strip()],
+            "card_dir": itm["CardDir"].Text.strip(),
         })
         _save(cfg)
         return cfg
@@ -256,13 +257,18 @@ def run(resolve, fusion, bmd):
             return
         if path:
             itm["CardDir"].Text = str(path)
+            settings()  # keep the folder even if nothing is run
 
     win.On.Browse.Clicked = on_browse
     win.On.Run.Clicked = on_run
     win.On.Files.Clicked = on_files
     win.On.Csv.Clicked = on_csv
     win.On.Flag.Clicked = on_flag
-    win.On.FC.Close = lambda ev: disp.ExitLoop()
+    def on_close(ev):
+        settings()  # keeps a typed or pasted folder
+        disp.ExitLoop()
+
+    win.On.FC.Close = on_close
     win.Show()
     disp.RunLoop()
     win.Hide()
